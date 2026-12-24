@@ -14,6 +14,8 @@ const PRICE = 200n * XLM;
 const SAMPLE = 20;
 const CONTRACT_FILE = new URL("../testnet/contract.json", import.meta.url);
 const RESULTS_FILE = new URL("../testnet/RESULTS.md", import.meta.url);
+// The web page replays this file.
+const RUNS_FILE = new URL("../testnet/runs.json", import.meta.url);
 
 const windows = (challenge) => ({
   commit: 600n, reveal: 600n, open: 600n, decide: 600n, release: 600n, challenge,
@@ -53,7 +55,7 @@ async function setUp(name) {
 }
 
 function record(run, step, tx) {
-  run.steps.push({ step, hash: tx.hash });
+  run.steps.push({ method: tx.method, step, hash: tx.hash, time: tx.time });
   console.log(`[${run.name}] ${step}\n    ${txLink(tx.hash)}`);
   return tx;
 }
@@ -134,16 +136,21 @@ async function verify(run, file, last) {
       .reduce((sum, t) => sum + t.amount, 0n);
   const job = await run.buyer.read("get_job", { id: run.id });
   const opened = new Map([...job.sample].map((row, i) => [row, job.opened_keys[i]]));
-  const readable = file.filter(({ ciphertext }, row) => {
+  const unreadable = [];
+  file.forEach(({ ciphertext }, row) => {
     const keys = [opened.get(row), job.master_key && rowKey(job.master_key, run.id, row)];
-    return keys.some((key) => {
+    const opens = keys.some((key) => {
       const value = key && decryptRow(key, ciphertext);
       return value?.text === rows[row].text && value.label === rows[row].label;
     });
-  }).length;
+    if (!opens) unreadable.push(row);
+  });
+  const readable = rows.length - unreadable.length;
   run.outcome = job.state.values[0].tag;
   run.paid = { worker: paid(run.worker.address), buyer: paid(run.buyer.address) };
   run.readable = readable;
+  run.sample = [...job.sample];
+  run.unreadable = unreadable;
 
   const { expected } = run;
   const ok =
@@ -178,6 +185,18 @@ function report(runs) {
     lines.push(...run.steps.map(({ step, hash }) => `| ${step} | [\`${hash}\`](${txLink(hash)}) |`));
   }
   writeFileSync(RESULTS_FILE, lines.join("\n") + "\n");
+
+  const recorded = runs.map((r) => ({
+    name: r.name,
+    job: Number(r.id),
+    outcome: r.outcome,
+    workerPaid: Number(r.paid.worker / XLM),
+    buyerRefunded: Number(r.paid.buyer / XLM),
+    sample: r.sample,
+    unreadable: r.unreadable,
+    steps: r.steps,
+  }));
+  writeFileSync(RUNS_FILE, JSON.stringify({ contractId, price: 200, runs: recorded }) + "\n");
 }
 
 await assertTestnet();

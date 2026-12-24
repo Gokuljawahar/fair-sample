@@ -66,7 +66,13 @@ export class Party {
     const sent = await call.signAndSend();
     const reply = sent.getTransactionResponse;
     if (reply?.status !== "SUCCESS") throw new Error(`${method} failed: ${reply?.status}`);
-    return { result: sent.result, hash: reply.txHash, transfers: transfersIn(reply) };
+    return {
+      method,
+      result: sent.result,
+      hash: reply.txHash,
+      time: Number(reply.createdAt),
+      transfers: transfersIn(reply),
+    };
   }
 
   /** For calls that give away keys: checks the clock before anything leaves. */
