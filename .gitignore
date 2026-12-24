@@ -1,0 +1,8 @@
+target/
+test_snapshots/
+.env
+.env.*
+!.env.example
+*.key
+.stellar/
+node_modules/
