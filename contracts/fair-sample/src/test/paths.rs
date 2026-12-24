@@ -2,8 +2,10 @@
 //! the buyer can read.
 use std::vec::Vec;
 
+use soroban_sdk::token::StellarAssetClient;
+
 use super::offchain::{decrypt, draw, label, row_key, Batch};
-use super::setup::{Setup, Step, BUYER_SECRET, PRICE, ROWS, SAMPLE, WORKER_SECRET, XLM};
+use super::setup::{Setup, Step, BUYER_SECRET, PRICE, ROWS, SAMPLE, STEPS, WORKER_SECRET, XLM};
 use crate::{Outcome, State};
 
 /// Rows the buyer can read using only what the contract has published.
@@ -150,7 +152,7 @@ fn wrong_key_for_a_hidden_row_is_proven_and_refunded() {
 #[test]
 fn two_jobs_do_not_share_money() {
     let s = Setup::new();
-    soroban_sdk::token::StellarAssetClient::new(&s.env, &s.token.address).mint(&s.buyer, &PRICE);
+    StellarAssetClient::new(&s.env, &s.token.address).mint(&s.buyer, &PRICE);
     let first = s.job_at(Step::Opened);
     let second = s.job_at(Step::Committed);
     s.client.reject(&first.job_id);
@@ -162,4 +164,40 @@ fn two_jobs_do_not_share_money() {
     s.go_past_deadline(second.job_id);
     s.client.settle_expired(&second.job_id);
     s.assert_paid(20 * XLM, 380 * XLM);
+}
+
+/// Leaves one job at every step, as a crashed client would, next to one that
+/// was rejected and one that was challenged. Anyone can then empty the contract.
+#[test]
+fn the_contract_holds_nothing_once_every_job_is_settled() {
+    let s = Setup::new();
+    let jobs = STEPS.len() as i128 + 2;
+    StellarAssetClient::new(&s.env, &s.token.address).mint(&s.buyer, &(PRICE * (jobs - 1)));
+
+    let rejected = s.job_at(Step::Opened);
+    s.client.reject(&rejected.job_id);
+    let cheated = Batch::with_wrong_keys(s.create(), ROWS, &[9]);
+    s.take_to(&cheated, Step::Released);
+    s.client.challenge(
+        &cheated.job_id,
+        &9,
+        &cheated.ciphertext_hash(&s.env, 9),
+        &cheated.key_hash(&s.env, 9),
+        &cheated.proof(&s.env, 9),
+    );
+    let abandoned: Vec<_> = STEPS.into_iter().map(|step| s.job_at(step)).collect();
+
+    let mut unsettled = STEPS.len() as i128;
+    for batch in abandoned {
+        assert_eq!(s.token.balance(&s.client.address), PRICE * unsettled);
+        if s.env.ledger().timestamp() <= s.client.get_job(&batch.job_id).deadline {
+            s.go_past_deadline(batch.job_id);
+        }
+        s.env.set_auths(&[]); // no signature from either side is needed
+        s.client.settle_expired(&batch.job_id);
+        unsettled -= 1;
+    }
+    // Paid once in full, and for two samples: one rejected, one left undecided.
+    let worker = PRICE + 40 * XLM;
+    s.assert_paid(worker, PRICE * jobs - worker);
 }
