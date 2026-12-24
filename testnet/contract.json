@@ -1,0 +1,10 @@
+{
+  "network": "testnet",
+  "deployedAt": "2026-12-24T07:12:48.792Z",
+  "contractId": "CBYPO5O4W4E7CW5EMVFUOQ735PJUS4PPEKQP455XZRF6S5MLNL43LXDX",
+  "contractLink": "https://stellar.expert/explorer/testnet/contract/CBYPO5O4W4E7CW5EMVFUOQ735PJUS4PPEKQP455XZRF6S5MLNL43LXDX",
+  "wasmHash": "351629656fd248c4052dfedef5b30b3713704c7a4da574202cef3cfa2bc71c2a",
+  "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "uploadTx": "https://stellar.expert/explorer/testnet/tx/6fe903623a113863555fa958aa92f42cca23d5a321588042170425f87ea52907",
+  "deployTx": "https://stellar.expert/explorer/testnet/tx/afd4b40c4598c5bb8f2b1d186251717399e61aec67b283d1cee71cae4ea969e0"
+}
