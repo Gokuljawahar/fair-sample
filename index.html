@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fair Sample: no more free work on rejected batches</title>
+<meta name="description" content="The buyer checks a random sample of finished labelling work, then pays to unlock the rest or never gets it. Recorded runs on Stellar testnet.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect y='2' width='16' height='3' fill='%231b2430'/><rect y='7' width='16' height='3' fill='%23ffd83d'/><rect y='12' width='16' height='3' fill='%231b2430'/></svg>">
+<link rel="stylesheet" href="page/style.css">
+</head>
+<body>
+<header class="hero">
+  <p class="brand">Fair Sample</p>
+  <h1>200 rows labelled. All&nbsp;rejected. <mark>Paid&nbsp;nothing.</mark></h1>
+  <p class="lead">Picture a freelance labeller who sends in a finished batch. The buyer says it isn't good enough, pays nothing, and still has the file.</p>
+  <p class="lead"><strong>Here, rejecting means not getting the work.</strong> The buyer opens 20 random rows, then pays to unlock the rest or never gets it. Either way, the 20 are paid for.</p>
+  <a class="cta" href="#replay">See what happens instead</a>
+</header>
+
+<main id="replay">
+  <h2>Same 200 rows, three endings</h2>
+  <p class="recorded"><strong>Recorded, not live.</strong> These replay real runs on Stellar testnet from <span id="date">24 December 2026</span>, using made-up reviews and test money with no value.</p>
+
+  <div class="choices" role="group" aria-label="Choose a recorded run">
+    <button type="button" data-run="reject">Buyer rejects</button>
+    <button type="button" data-run="accept">Buyer accepts</button>
+    <button type="button" data-run="cheat">Worker cheats</button>
+  </div>
+
+  <div class="now">
+    <p id="now" aria-live="polite">Loading the recorded runs…</p>
+    <button type="button" id="toggle" hidden>Pause</button>
+  </div>
+
+  <div class="sides">
+    <section aria-labelledby="worker-title">
+      <h3 id="worker-title">Worker</h3>
+      <p class="money"><b id="worker-money">0</b> XLM paid</p>
+      <div class="rows" id="worker-rows" role="img"></div>
+      <p class="count" id="worker-count"></p>
+    </section>
+    <section aria-labelledby="buyer-title">
+      <h3 id="buyer-title">Buyer</h3>
+      <p class="money"><b id="buyer-money">0</b> XLM back</p>
+      <div class="rows" id="buyer-rows" role="img"></div>
+      <p class="count" id="buyer-count"></p>
+    </section>
+  </div>
+  <p class="contract-money">Held by the contract: <b id="held">0</b> XLM</p>
+  <ul class="legend">
+    <li><i class="locked"></i>Locked</li>
+    <li><i class="open"></i>Open</li>
+    <li><i class="wrong"></i>Wrong key</li>
+  </ul>
+
+  <h3>What the buyer sees</h3>
+  <ul class="preview" id="preview"></ul>
+
+  <h3>Every step, on testnet</h3>
+  <ol class="steps" id="steps"></ol>
+  <p class="small">Choose a step to jump to it. Each link opens the recorded transaction on StellarExpert. Testnet is wiped a few times a year, and the links stop working when that happens.</p>
+</main>
+
+<footer>
+  <p>Sampling catches bad work by chance, not with certainty, and the contract can't tell whether a label is right. Testnet only, not audited. <a href="https://github.com/Gokuljawahar/fair-sample#limits">All limits</a></p>
+  <p><a href="https://github.com/Gokuljawahar/fair-sample">Code on GitHub</a> <a id="contract" href="https://stellar.expert/explorer/testnet/contract/CBYPO5O4W4E7CW5EMVFUOQ735PJUS4PPEKQP455XZRF6S5MLNL43LXDX">Contract on testnet</a></p>
+</footer>
+<noscript><p class="recorded">The replay needs JavaScript. Every transaction is also listed in <a href="https://github.com/Gokuljawahar/fair-sample/blob/main/testnet/RESULTS.md">the results file</a>.</p></noscript>
+<script type="module" src="page/app.js"></script>
+</body>
+</html>

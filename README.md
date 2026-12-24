@@ -1,5 +1,7 @@
 # Fair Sample
 
+**[See it in your browser](https://gokuljawahar.github.io/fair-sample/)**: recorded testnet runs, no wallet needed.
+
 For freelance data labellers whose finished work gets rejected without pay. The
 buyer checks a random sample, then either pays to unlock the rest or never gets
 it. Nobody judges a dispute.
@@ -49,7 +51,8 @@ npm run demo
 ```
 
 The demo takes about two minutes, checks every payout and rewrites
-`testnet/RESULTS.md`.
+`testnet/RESULTS.md`, plus `testnet/runs.json`, which the web page (`index.html`)
+replays.
 
 To run the contract tests or redeploy (needed after a testnet reset), also
 install [Rust and the Stellar CLI 30+](https://developers.stellar.org/docs/build/smart-contracts/getting-started/setup),
