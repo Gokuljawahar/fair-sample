@@ -1,0 +1,22 @@
+{
+  "name": "fair-sample",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test \"client/*.test.js\"",
+    "deploy": "node scripts/deploy.js",
+    "demo": "node scripts/demo.js"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "@noble/hashes": "2.5.1",
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "overrides": {
+    "axios": "1.23.0"
+  }
+}
