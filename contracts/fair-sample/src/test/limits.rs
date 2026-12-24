@@ -5,7 +5,7 @@ use std::println;
 use soroban_sdk::xdr::ToXdr;
 
 use super::offchain::Batch;
-use super::setup::{Setup, Step};
+use super::setup::{Setup, Step, WORKER_SECRET};
 use crate::{MAX_ROWS, MAX_SAMPLE};
 
 const WASM: &str = concat!(
@@ -37,11 +37,12 @@ fn measure(rows: u32, sample: u32) {
         assert!(argument_bytes < MAX_TX_BYTES / 2);
     };
     s.take_to(&batch, Step::Committed);
-    let drawn = s.reveal(batch.job_id);
+    s.reveal(batch.job_id);
     report("reveal_secret", 0);
-    let openings = batch.openings(&s.env, &drawn);
+    let openings = batch.openings(&s.env, &s.drawn(&batch));
     let size = openings.clone().to_xdr(&s.env).len();
-    s.client.open_sample(&batch.job_id, &openings);
+    s.client
+        .open_sample(&batch.job_id, &s.bytes(&WORKER_SECRET), &openings);
     report("open_sample", size);
 }
 

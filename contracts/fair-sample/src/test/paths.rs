@@ -2,8 +2,8 @@
 //! the buyer can read.
 use std::vec::Vec;
 
-use super::offchain::{decrypt, label, row_key, Batch};
-use super::setup::{Setup, Step, PRICE, ROWS, SAMPLE, XLM};
+use super::offchain::{decrypt, draw, label, row_key, Batch};
+use super::setup::{Setup, Step, BUYER_SECRET, PRICE, ROWS, SAMPLE, WORKER_SECRET, XLM};
 use crate::{Outcome, State};
 
 /// Rows the buyer can read using only what the contract has published.
@@ -77,9 +77,18 @@ fn worker_never_commits_refunds_buyer() {
     worker_vanishes_at(Step::Funded);
 }
 
+/// The worker has seen the draw and does not like it.
 #[test]
-fn worker_never_opens_sample_refunds_buyer() {
-    worker_vanishes_at(Step::Drawn);
+fn worker_who_will_not_open_the_sample_earns_nothing() {
+    let s = Setup::new();
+    let batch = s.job_at(Step::Revealed);
+    s.go_past_deadline(batch.job_id);
+    assert_eq!(
+        s.client.settle_expired(&batch.job_id),
+        Outcome::WorkerVanished
+    );
+    s.assert_paid(0, PRICE);
+    assert!(readable_rows(&s, &batch).is_empty());
 }
 
 #[test]
@@ -108,10 +117,10 @@ fn wrong_key_for_a_hidden_row_is_proven_and_refunded() {
     let batch = (0..ROWS)
         .map(|bad| (bad, Batch::with_wrong_keys(id, ROWS, &[bad])))
         .find(|(bad, batch)| {
-            let sample = crate::protocol::draw(
-                &s.env,
-                &s.bytes(&super::setup::SECRET),
-                &batch.root(&s.env),
+            let sample = draw(
+                &BUYER_SECRET,
+                &WORKER_SECRET,
+                &batch.levels.last().unwrap()[0],
                 id,
                 ROWS,
                 SAMPLE,

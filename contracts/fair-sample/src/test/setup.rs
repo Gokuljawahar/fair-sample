@@ -4,7 +4,7 @@ use soroban_sdk::{
     Address, BytesN, Env, Vec,
 };
 
-use super::offchain::{sha, Batch};
+use super::offchain::{draw, sha, Batch};
 use crate::{FairSample, FairSampleClient, Windows};
 
 /// 1 XLM in stroops, its smallest unit.
@@ -12,7 +12,8 @@ pub const XLM: i128 = 10_000_000;
 pub const PRICE: i128 = 200 * XLM;
 pub const ROWS: u32 = 200;
 pub const SAMPLE: u32 = 20;
-pub const SECRET: [u8; 32] = [42; 32];
+pub const BUYER_SECRET: [u8; 32] = [42; 32];
+pub const WORKER_SECRET: [u8; 32] = [24; 32];
 
 /// All different, so a test fails if a step uses another step's window.
 pub const WINDOWS: Windows = Windows {
@@ -75,7 +76,7 @@ impl Setup {
             &PRICE,
             &rows,
             &sample,
-            &self.bytes(&sha(&[&SECRET])),
+            &self.bytes(&sha(&[&BUYER_SECRET])),
             &WINDOWS,
         )
     }
@@ -85,17 +86,34 @@ impl Setup {
             &batch.job_id,
             &batch.root(&self.env),
             &self.bytes(&sha(&[&batch.master])),
+            &self.bytes(&sha(&[&WORKER_SECRET])),
         );
     }
 
-    pub fn reveal(&self, id: u64) -> Vec<u32> {
-        self.client.reveal_secret(&id, &self.bytes(&SECRET))
+    pub fn reveal(&self, id: u64) {
+        self.client.reveal_secret(&id, &self.bytes(&BUYER_SECRET))
+    }
+
+    /// The rows the worker works out once the buyer's secret is public.
+    pub fn drawn(&self, batch: &Batch) -> Vec<u32> {
+        let job = self.client.get_job(&batch.job_id);
+        let drawn = draw(
+            &BUYER_SECRET,
+            &WORKER_SECRET,
+            &batch.levels.last().unwrap()[0],
+            batch.job_id,
+            job.rows,
+            job.sample_size,
+        );
+        Vec::from_slice(&self.env, &drawn)
     }
 
     pub fn open(&self, batch: &Batch) {
-        let sample = self.client.get_job(&batch.job_id).sample;
-        self.client
-            .open_sample(&batch.job_id, &batch.openings(&self.env, &sample));
+        self.client.open_sample(
+            &batch.job_id,
+            &self.bytes(&WORKER_SECRET),
+            &batch.openings(&self.env, &self.drawn(batch)),
+        );
     }
 
     pub fn release(&self, batch: &Batch) {
@@ -137,7 +155,7 @@ impl Setup {
 pub enum Step {
     Funded,
     Committed,
-    Drawn,
+    Revealed,
     Opened,
     Accepted,
     Released,
@@ -146,7 +164,7 @@ pub enum Step {
 pub const STEPS: [Step; 6] = [
     Step::Funded,
     Step::Committed,
-    Step::Drawn,
+    Step::Revealed,
     Step::Opened,
     Step::Accepted,
     Step::Released,
@@ -165,7 +183,7 @@ impl Setup {
         if step >= Step::Committed {
             self.commit(batch);
         }
-        if step >= Step::Drawn {
+        if step >= Step::Revealed {
             self.reveal(id);
         }
         if step >= Step::Opened {

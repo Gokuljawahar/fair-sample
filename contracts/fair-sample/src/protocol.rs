@@ -6,12 +6,15 @@
 //! leaf     = sha256(0x00 || row u32 || sha256(encrypted row) || sha256(row key))
 //! node     = sha256(0x01 || left || right)
 //! row key  = sha256(0x02 || master key || job id u64 || row u32)
-//! seed     = sha256(0x03 || secret || root || job id u64)
+//! seed     = sha256(0x03 || buyer secret || worker secret || root || job id u64)
 //! random j = sha256(0x04 || seed || j u32), first 16 bytes as an integer
 //! ```
 //!
 //! The tree is padded with 32 zero bytes per missing leaf up to the next power
-//! of two. The master key must be 32 fresh random bytes for every job.
+//! of two.
+//! The master key and both secrets must be 32 fresh random bytes for
+//! every job: a guessable or reused worker secret would let the buyer work out
+//! the draw before revealing.
 
 use soroban_sdk::{Bytes, BytesN, Env, Vec};
 
@@ -99,7 +102,8 @@ pub fn verify(
 /// 2^-117.
 pub fn draw(
     env: &Env,
-    secret: &BytesN<32>,
+    buyer_secret: &BytesN<32>,
+    worker_secret: &BytesN<32>,
     root: &BytesN<32>,
     job_id: u64,
     rows: u32,
@@ -108,7 +112,12 @@ pub fn draw(
     let seed = tagged(
         env,
         SEED,
-        &[&secret.to_array(), &root.to_array(), &job_id.to_be_bytes()],
+        &[
+            &buyer_secret.to_array(),
+            &worker_secret.to_array(),
+            &root.to_array(),
+            &job_id.to_be_bytes(),
+        ],
     )
     .to_array();
     let mut drawn = Vec::new(env);

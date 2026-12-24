@@ -1,6 +1,6 @@
 //! The worker's side, written without the contract's own hashing code so that
 //! the two are checked against each other.
-use std::{string::String, vec, vec::Vec};
+use std::{collections::BTreeSet, string::String, vec, vec::Vec};
 
 use chacha20poly1305::{aead::Aead, ChaCha20Poly1305, KeyInit, Nonce};
 use sha2::{Digest, Sha256};
@@ -151,4 +151,25 @@ pub fn tree(mut leaves: Vec<Hash>) -> Vec<Vec<Hash>> {
         levels.push(next);
     }
     levels
+}
+
+/// The contract's draw, as a web page would do it.
+pub fn draw(
+    buyer_secret: &Hash,
+    worker_secret: &Hash,
+    root: &Hash,
+    job: u64,
+    rows: u32,
+    count: u32,
+) -> Vec<u32> {
+    let seed = sha(&[&[3], buyer_secret, worker_secret, root, &job.to_be_bytes()]);
+    let mut drawn = BTreeSet::new();
+    for j in rows - count..rows {
+        let hash = sha(&[&[4], &seed, &j.to_be_bytes()]);
+        let wide = u128::from_be_bytes(hash[..16].try_into().unwrap());
+        if !drawn.insert((wide % (j as u128 + 1)) as u32) {
+            drawn.insert(j);
+        }
+    }
+    drawn.into_iter().collect()
 }

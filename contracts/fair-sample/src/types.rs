@@ -15,6 +15,7 @@ pub enum Error {
     TooLate = 5,
     /// The deadline has not passed yet.
     TooEarly = 6,
+    /// The secret does not match the hash its owner committed.
     WrongSecret = 7,
     /// The number of openings differs from the number of drawn rows.
     WrongSample = 8,
@@ -49,8 +50,8 @@ pub enum State {
     Funded,
     /// Waiting for the buyer's secret.
     Committed,
-    /// Waiting for the worker to open the sample.
-    Drawn,
+    /// Waiting for the worker to reveal their secret and open the sample.
+    Revealed,
     /// Waiting for the buyer to accept or reject.
     Opened,
     /// Waiting for the worker's master key.
@@ -102,11 +103,14 @@ pub struct Job {
     pub state: State,
     /// Last second, in ledger time, at which the current step may be taken.
     pub deadline: u64,
-    pub secret_hash: BytesN<32>,
+    pub buyer_secret_hash: BytesN<32>,
+    pub buyer_secret: Option<BytesN<32>>,
+    pub worker_secret_hash: Option<BytesN<32>>,
+    pub worker_secret: Option<BytesN<32>>,
     pub root: Option<BytesN<32>>,
     pub master_hash: Option<BytesN<32>>,
     pub master_key: Option<BytesN<32>>,
-    /// Drawn row numbers, ascending.
+    /// Drawn row numbers, ascending. Empty until the sample is opened.
     pub sample: Vec<u32>,
     /// Keys of the drawn rows, in the same order as `sample`.
     pub opened_keys: Vec<BytesN<32>>,

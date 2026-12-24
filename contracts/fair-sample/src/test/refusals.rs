@@ -1,8 +1,8 @@
 //! Calls the contract must refuse. A refused call changes nothing.
 use soroban_sdk::{testutils::Address as _, Address, BytesN, Vec};
 
-use super::offchain::{leaf, sha, tree, Batch};
-use super::setup::{Setup, Step, PRICE, ROWS, SAMPLE, SECRET, STEPS, WINDOWS};
+use super::offchain::{draw, leaf, sha, tree, Batch};
+use super::setup::{Setup, Step, BUYER_SECRET, PRICE, ROWS, SAMPLE, STEPS, WINDOWS, WORKER_SECRET};
 use crate::{
     Error, Opening, Outcome, State, Windows, MAX_ROWS, MAX_SAMPLE, MAX_WINDOW, MIN_WINDOW,
 };
@@ -21,22 +21,31 @@ macro_rules! error {
 /// Calls every step function with otherwise correct arguments.
 fn call_all(s: &Setup, batch: &Batch) -> [(&'static str, Step, Option<Error>); 7] {
     let (c, id) = (&s.client, &batch.job_id);
-    let sample = c.get_job(id).sample;
+    let sample = s.drawn(batch);
     [
         (
             "commit_work",
             Step::Funded,
-            error!(c.try_commit_work(id, &batch.root(&s.env), &s.bytes(&sha(&[&batch.master])))),
+            error!(c.try_commit_work(
+                id,
+                &batch.root(&s.env),
+                &s.bytes(&sha(&[&batch.master])),
+                &s.bytes(&sha(&[&WORKER_SECRET]))
+            )),
         ),
         (
             "reveal_secret",
             Step::Committed,
-            error!(c.try_reveal_secret(id, &s.bytes(&SECRET))),
+            error!(c.try_reveal_secret(id, &s.bytes(&BUYER_SECRET))),
         ),
         (
             "open_sample",
-            Step::Drawn,
-            error!(c.try_open_sample(id, &batch.openings(&s.env, &sample))),
+            Step::Revealed,
+            error!(c.try_open_sample(
+                id,
+                &s.bytes(&WORKER_SECRET),
+                &batch.openings(&s.env, &sample)
+            )),
         ),
         ("reject", Step::Opened, error!(c.try_reject(id))),
         ("accept", Step::Opened, error!(c.try_accept(id))),
@@ -122,7 +131,7 @@ fn steps_work_in_their_last_second_and_settling_does_not() {
         match step {
             Step::Funded => s.commit(&batch),
             Step::Committed => drop(s.reveal(id)),
-            Step::Drawn => s.open(&batch),
+            Step::Revealed => s.open(&batch),
             Step::Opened => s.client.accept(&id),
             Step::Accepted => s.release(&batch),
             Step::Released => {}
@@ -139,14 +148,23 @@ fn every_step_needs_the_right_signature() {
         let batch = s.job_at(step);
         s.env.set_auths(&[]);
         let (c, id) = (&s.client, &batch.job_id);
-        let sample = c.get_job(id).sample;
+        let sample = s.drawn(&batch);
         let refused = match step {
             Step::Funded => c
-                .try_commit_work(id, &batch.root(&s.env), &s.bytes(&[0; 32]))
+                .try_commit_work(
+                    id,
+                    &batch.root(&s.env),
+                    &s.bytes(&[0; 32]),
+                    &s.bytes(&[0; 32]),
+                )
                 .is_err(),
-            Step::Committed => c.try_reveal_secret(id, &s.bytes(&SECRET)).is_err(),
-            Step::Drawn => c
-                .try_open_sample(id, &batch.openings(&s.env, &sample))
+            Step::Committed => c.try_reveal_secret(id, &s.bytes(&BUYER_SECRET)).is_err(),
+            Step::Revealed => c
+                .try_open_sample(
+                    id,
+                    &s.bytes(&WORKER_SECRET),
+                    &batch.openings(&s.env, &sample),
+                )
                 .is_err(),
             Step::Opened => c.try_accept(id).is_err() && c.try_reject(id).is_err(),
             Step::Accepted => c.try_release_key(id, &s.bytes(&batch.master)).is_err(),
@@ -175,9 +193,12 @@ fn each_step_asks_the_right_party() {
     assert_eq!(signer(), s.worker);
     s.reveal(batch.job_id);
     assert_eq!(signer(), s.buyer);
-    let sample = s.client.get_job(&batch.job_id).sample;
-    s.client
-        .open_sample(&batch.job_id, &batch.openings(&s.env, &sample));
+    let sample = s.drawn(&batch);
+    s.client.open_sample(
+        &batch.job_id,
+        &s.bytes(&WORKER_SECRET),
+        &batch.openings(&s.env, &sample),
+    );
     assert_eq!(signer(), s.worker);
     s.client.accept(&batch.job_id);
     assert_eq!(signer(), s.buyer);
@@ -198,6 +219,32 @@ fn a_different_secret_is_refused() {
 }
 
 #[test]
+fn a_different_worker_secret_is_refused() {
+    let s = Setup::new();
+    let batch = s.job_at(Step::Revealed);
+    let before = s.client.get_job(&batch.job_id);
+    // The openings match the wrong secret's own draw, so only the hash check
+    // stands between the worker and a second try at the sample.
+    let other = [25; 32];
+    let drawn = draw(
+        &BUYER_SECRET,
+        &other,
+        &batch.levels.last().unwrap()[0],
+        batch.job_id,
+        ROWS,
+        SAMPLE,
+    );
+    let openings = batch.openings(&s.env, &Vec::from_slice(&s.env, &drawn));
+    assert_eq!(
+        error!(s
+            .client
+            .try_open_sample(&batch.job_id, &s.bytes(&other), &openings)),
+        Some(Error::WrongSecret)
+    );
+    assert_eq!(s.client.get_job(&batch.job_id), before);
+}
+
+#[test]
 fn a_different_master_key_is_refused() {
     let s = Setup::new();
     let batch = s.job_at(Step::Accepted);
@@ -209,13 +256,16 @@ fn a_different_master_key_is_refused() {
 
 fn open_with(change: impl Fn(&Setup, &Batch, &Vec<u32>, &mut Vec<Opening>)) -> Option<Error> {
     let s = Setup::new();
-    let batch = s.job_at(Step::Drawn);
-    let sample = s.client.get_job(&batch.job_id).sample;
+    let batch = s.job_at(Step::Revealed);
+    let sample = s.drawn(&batch);
     let mut openings = batch.openings(&s.env, &sample);
     change(&s, &batch, &sample, &mut openings);
-    let result = error!(s.client.try_open_sample(&batch.job_id, &openings));
+    let result =
+        error!(s
+            .client
+            .try_open_sample(&batch.job_id, &s.bytes(&WORKER_SECRET), &openings));
     if result.is_some() {
-        assert_eq!(s.client.get_job(&batch.job_id).state, State::Drawn);
+        assert_eq!(s.client.get_job(&batch.job_id).state, State::Revealed);
     }
     result
 }

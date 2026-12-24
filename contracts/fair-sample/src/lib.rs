@@ -57,7 +57,7 @@ impl FairSample {
     }
 
     /// Step 1. The buyer locks the full price and commits to
-    /// `sha256(secret)`, where `secret` is 32 random bytes.
+    /// `sha256(buyer_secret)`, where the secret is 32 random bytes.
     pub fn create_job(
         env: Env,
         buyer: Address,
@@ -65,7 +65,7 @@ impl FairSample {
         price: i128,
         rows: u32,
         sample_size: u32,
-        secret_hash: BytesN<32>,
+        buyer_secret_hash: BytesN<32>,
         windows: Windows,
     ) -> u64 {
         buyer.require_auth();
@@ -100,7 +100,10 @@ impl FairSample {
             deadline: env.ledger().timestamp() + windows.commit,
             windows,
             state: State::Funded,
-            secret_hash,
+            buyer_secret_hash,
+            buyer_secret: None,
+            worker_secret_hash: None,
+            worker_secret: None,
             root: None,
             master_hash: None,
             master_key: None,
@@ -112,44 +115,66 @@ impl FairSample {
         id
     }
 
-    /// Step 2. The worker commits the Merkle root over all rows and
-    /// `sha256(master_key)`.
-    pub fn commit_work(env: Env, id: u64, root: BytesN<32>, master_hash: BytesN<32>) {
+    /// Step 2. The worker commits the Merkle root over all rows,
+    /// `sha256(master_key)` and `sha256(worker_secret)`.
+    pub fn commit_work(
+        env: Env,
+        id: u64,
+        root: BytesN<32>,
+        master_hash: BytesN<32>,
+        worker_secret_hash: BytesN<32>,
+    ) {
         let mut job = open_job(&env, id, State::Funded);
         job.worker.require_auth();
         job.root = Some(root);
         job.master_hash = Some(master_hash);
+        job.worker_secret_hash = Some(worker_secret_hash);
         job.advance(&env, State::Committed, job.windows.reveal);
         save(&env, id, &job);
     }
 
-    /// Step 3. The buyer reveals the secret, which fixes the sample. Returns
-    /// the drawn row numbers in ascending order.
+    /// Step 3. The buyer confirms that the delivered file matches the root by
+    /// revealing their secret. They can't work out the draw yet, because it
+    /// also depends on the worker's secret.
     ///
-    /// The buyer must first check the delivered file against the root: once
-    /// the sample is open, the worker is paid for it.
-    pub fn reveal_secret(env: Env, id: u64, secret: BytesN<32>) -> Vec<u32> {
+    /// Check the file first: once the sample is open, the worker is paid for it.
+    pub fn reveal_secret(env: Env, id: u64, buyer_secret: BytesN<32>) {
         let mut job = open_job(&env, id, State::Committed);
         job.buyer.require_auth();
         check(
             &env,
-            protocol::sha256(&env, &secret) == job.secret_hash,
+            protocol::sha256(&env, &buyer_secret) == job.buyer_secret_hash,
             Error::WrongSecret,
         );
-        let root = job.root.clone().unwrap();
-        job.sample = protocol::draw(&env, &secret, &root, id, job.rows, job.sample_size);
-        job.advance(&env, State::Drawn, job.windows.open);
+        job.buyer_secret = Some(buyer_secret);
+        job.advance(&env, State::Revealed, job.windows.open);
         save(&env, id, &job);
-        job.sample
     }
 
-    /// Step 4. The worker reveals the keys of the drawn rows, one opening per
-    /// row in the order `reveal_secret` returned them.
-    pub fn open_sample(env: Env, id: u64, openings: Vec<Opening>) {
-        let mut job = open_job(&env, id, State::Drawn);
+    /// Step 4. The worker reveals their secret, which fixes the sample, and
+    /// the keys of the drawn rows, one opening per row in ascending order.
+    ///
+    /// A late or refused call still shows these secrets to the network, so
+    /// clients must not send it close to the deadline.
+    pub fn open_sample(env: Env, id: u64, worker_secret: BytesN<32>, openings: Vec<Opening>) {
+        let mut job = open_job(&env, id, State::Revealed);
         job.worker.require_auth();
-        check(&env, openings.len() == job.sample.len(), Error::WrongSample);
+        check(
+            &env,
+            Some(protocol::sha256(&env, &worker_secret)) == job.worker_secret_hash,
+            Error::WrongSecret,
+        );
+        check(&env, openings.len() == job.sample_size, Error::WrongSample);
         let root = job.root.clone().unwrap();
+        job.sample = protocol::draw(
+            &env,
+            job.buyer_secret.as_ref().unwrap(),
+            &worker_secret,
+            &root,
+            id,
+            job.rows,
+            job.sample_size,
+        );
         for (index, opening) in job.sample.iter().zip(openings.iter()) {
             // The row number comes from the draw, never from the worker.
             let leaf = protocol::leaf(
@@ -165,6 +190,7 @@ impl FairSample {
             );
             job.opened_keys.push_back(opening.row_key);
         }
+        job.worker_secret = Some(worker_secret);
         job.advance(&env, State::Opened, job.windows.decide);
         save(&env, id, &job);
     }
@@ -238,7 +264,7 @@ impl FairSample {
     pub fn settle_expired(env: Env, id: u64) -> Outcome {
         let job = load(&env, id);
         let outcome = match job.state {
-            State::Funded | State::Drawn | State::Accepted => Outcome::WorkerVanished,
+            State::Funded | State::Revealed | State::Accepted => Outcome::WorkerVanished,
             State::Committed => Outcome::BuyerVanished,
             State::Opened => Outcome::Rejected,
             State::Released => Outcome::Paid,
