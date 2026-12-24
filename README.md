@@ -6,10 +6,36 @@ it. Nobody judges a dispute.
 
 Runs on **Stellar testnet only**, with free test XLM. Not audited.
 
+**Who it is for:** a freelancer who labels data in batches for buyers they don't
+know, and a buyer who wants to check quality before paying for the whole batch.
+
+**What rejecting costs:** in the demo, a buyer who rejects 200 rows pays for the
+20 they saw and never gets the other 180.
+
 ## See it on testnet
 
-[testnet/RESULTS.md](testnet/RESULTS.md) has the contract and a link to every
-transaction for the accept, reject and cheat paths.
+| Path | Worker | Buyer gets back | Rows the buyer can read | Final transaction |
+| --- | --- | --- | --- | --- |
+| Accept | 200 XLM | 0 | 200 | [worker collects](https://stellar.expert/explorer/testnet/tx/3e1d6821c08d20b2f86bfee34e8d565a06f0bf8ac884a7799534e5f058fcd25e) |
+| Reject | 20 XLM | 180 XLM | 20 | [buyer rejects](https://stellar.expert/explorer/testnet/tx/91d033a7a8699cfee4995364fb2c52cd27c16977bd448f22749bec4f2ba14af3) |
+| Cheat | 0 | 200 XLM | 197 | [buyer proves a wrong key](https://stellar.expert/explorer/testnet/tx/55f2c2e53ca40d2ef672bb4937816882e277d30643df2f37a5392261d86784f2) |
+
+Contract: [`CBYPO5O4W4E7CW5EMVFUOQ735PJUS4PPEKQP455XZRF6S5MLNL43LXDX`](https://stellar.expert/explorer/testnet/contract/CBYPO5O4W4E7CW5EMVFUOQ735PJUS4PPEKQP455XZRF6S5MLNL43LXDX).
+Every step is linked in [testnet/RESULTS.md](testnet/RESULTS.md).
+
+## What a sample catches
+
+Chance that 20 rows drawn from 200 include at least one bad row:
+
+| Bad rows in the batch | Exact | Measured over 100,000 draws |
+| --- | --- | --- |
+| 1% | 19.0% | 19.1% |
+| 5% | 66.0% | 66.1% |
+| 10% | 89.1% | 89.1% |
+| 20% | 99.1% | 99.1% |
+
+A sample is weak against a few bad rows: at 1% it misses them four times in five.
+`npm run simulate` repeats this with the same draw the contract uses.
 
 ## How to run
 
@@ -35,6 +61,10 @@ stellar contract build
 cargo test -- --include-ignored     # contract
 npm run deploy                      # new contract on testnet
 ```
+
+If a run is interrupted, its job keeps the locked test XLM until someone settles
+it. `npm run status` lists every job and the contract's real balance, and
+`npm run status -- --settle` closes the jobs whose deadline has passed.
 
 ## How it works
 
@@ -72,4 +102,26 @@ Every step has a deadline. After it, anyone can call `settle_expired` to pay out
   sample or release the master key within 30 seconds of the deadline.
 - Buyers have to agree to work this way.
 
-In the demo, one script plays both sides and passes the file in memory.
+## What is simplified in the demo
+
+- One script plays both sides and passes the encrypted file in memory.
+- The 200 rows are made-up product reviews in `scripts/dataset.js`.
+- The money is test XLM with no value.
+
+## Earlier work
+
+The method is not new. This project builds on:
+
+- [DEFS](https://doi.org/10.3390/electronics10121455) (2021), data exchange with
+  a free random sample.
+- [FairSwap](https://eprint.iacr.org/2018/740) (2018), fair exchange with proofs
+  of cheating.
+- [Handover](https://github.com/dedoyin21/handover-pay-to-unlock), pay-to-unlock
+  freelance files on another network.
+
+What differs here: the sample is paid, the job is labelling work, and it runs on
+Stellar.
+
+## Licence
+
+[MIT](LICENSE)
