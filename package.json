@@ -9,7 +9,9 @@
   "scripts": {
     "test": "node --test \"client/*.test.js\"",
     "deploy": "node scripts/deploy.js",
-    "demo": "node scripts/demo.js"
+    "demo": "node scripts/demo.js",
+    "status": "node scripts/status.js",
+    "simulate": "node scripts/simulate.js"
   },
   "dependencies": {
     "@noble/ciphers": "2.5.0",
@@ -18,5 +20,6 @@
   },
   "overrides": {
     "axios": "1.23.0"
-  }
+  },
+  "license": "MIT"
 }
