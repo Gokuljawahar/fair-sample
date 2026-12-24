@@ -130,7 +130,7 @@ fn steps_work_in_their_last_second_and_settling_does_not() {
         );
         match step {
             Step::Funded => s.commit(&batch),
-            Step::Committed => drop(s.reveal(id)),
+            Step::Committed => s.reveal(id),
             Step::Revealed => s.open(&batch),
             Step::Opened => s.client.accept(&id),
             Step::Accepted => s.release(&batch),
